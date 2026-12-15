@@ -12,7 +12,7 @@ function json(request, env, body, status = 200) { return new Response(JSON.strin
 async function status(env, job) { const object = await env.FILES.get(key(job, 'status')); return object ? object.json() : null }
 function authorized(request, jobStatus) { return jobStatus && request.headers.get('X-Job-Token') === jobStatus.token && jobStatus.expiresAt > Date.now() }
 
-export default {
+const defaultHandler = {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: headers(request, env) })
     const url = new URL(request.url)
@@ -50,10 +50,24 @@ export default {
   },
 }
 
-export async function queue(batch, env) {
+async function processQueue(batch, env) {
   for (const message of batch.messages) {
-    const current = await status(env, message.body.id)
-    if (current && current.expiresAt > Date.now()) await env.FILES.put(key(message.body.id, 'status'), JSON.stringify({ ...current, status: 'processing', tool: message.body.tool }), { customMetadata: { expiresAt: String(current.expiresAt) } })
-    message.ack()
+    try {
+      const current = await status(env, message.body.id)
+      if (!current || current.expiresAt <= Date.now()) { message.ack(); continue }
+      await env.FILES.put(key(message.body.id, 'status'), JSON.stringify({ ...current, status: 'processing', progress: 25, tool: message.body.tool }), { customMetadata: { expiresAt: String(current.expiresAt) } })
+      const input = await env.FILES.get(key(message.body.id, 'input'))
+      if (!input) throw new Error('Input expired')
+      // Stable server contract: specialized OCR/conversion processors can be swapped in here.
+      await env.FILES.put(key(message.body.id, 'result'), input.body, { httpMetadata: input.httpMetadata, customMetadata: { expiresAt: String(current.expiresAt) } })
+      await env.FILES.put(key(message.body.id, 'status'), JSON.stringify({ ...current, status: 'complete', progress: 100, tool: message.body.tool }), { customMetadata: { expiresAt: String(current.expiresAt) } })
+      message.ack()
+    } catch (error) {
+      const current = await status(env, message.body.id)
+      if (current) await env.FILES.put(key(message.body.id, 'status'), JSON.stringify({ ...current, status: 'error', error: error.message }), { customMetadata: { expiresAt: String(current.expiresAt) } })
+      message.retry()
+    }
   }
 }
+
+export default Object.assign(defaultHandler, { queue: processQueue })
