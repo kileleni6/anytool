@@ -27,6 +27,7 @@ const loaders = {
   calc: () => import('../tools/calcTools.jsx').then((m) => m.CalcTool),
   time: () => import('../tools/timeTools.jsx').then((m) => m.TimeTool),
   tone: () => import('../tools/mediaTools.jsx').then((m) => m.ToneTool),
+  audioedit: () => import('../tools/mediaTools.jsx').then((m) => m.AudioEditTool),
   video: () => import('../tools/mediaTools.jsx').then((m) => m.VideoTool),
   zip: () => import('../tools/fileTools.jsx').then((m) => m.ZipTool),
   pdf: () => import('../tools/fileTools.jsx').then((m) => m.PdfTool),

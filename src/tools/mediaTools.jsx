@@ -96,6 +96,21 @@ export function ToneTool({ tool }) {
   )
 }
 
+export function AudioEditTool({ tool }) {
+  const [file, setFile] = useState(null); const [note, setNote] = useState('Choose an audio file.'); const [gain, setGain] = useState(1); const [speed, setSpeed] = useState(1)
+  async function process() {
+    if (!file) return setNote('Choose an audio file first.')
+    const ctx = new AudioContext(); const buffer = await ctx.decodeAudioData(await file.arrayBuffer()); const input = buffer.getChannelData(0); const reverse = /reverse/.test(tool.slug); const mono = new Float32Array(input.length)
+    for (let i = 0; i < input.length; i++) mono[i] = input[reverse ? input.length - i - 1 : i] * gain
+    let out = mono
+    if (/remove-silence/.test(tool.slug)) out = mono.filter((sample) => Math.abs(sample) > 0.015)
+    if (/fade/.test(tool.slug)) for (let i = 0; i < out.length; i++) { const edge = Math.min(1, i / (buffer.sampleRate * .5), (out.length - i) / (buffer.sampleRate * .5)); out[i] *= edge }
+    if (/normalize/.test(tool.slug)) { const peak = Math.max(...out.slice(0, Math.min(out.length, 100000)).map(Math.abs), 0.001); out = out.map((sample) => sample / peak) }
+    downloadBlob(`anytool-${tool.slug}.wav`, encodeWav(out, Math.round(buffer.sampleRate * speed))); setNote(`${file.name} processed locally · ${out.length} samples`); await ctx.close()
+  }
+  return <Studio side={<><label className="btn btn-secondary file-btn">Open audio<input type="file" accept="audio/*" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} /></label><Slider label="Gain" min={0.1} max={3} step={0.1} value={gain} onChange={setGain} suffix="×" /><Slider label="Speed / tempo" min={0.5} max={2} step={0.05} value={speed} onChange={setSpeed} suffix="×" /><Primary onClick={process}>Process and download</Primary><Notice>{note}</Notice></>}><p className="out">{tool.name} · browser-local WAV processing</p></Studio>
+}
+
 export function VideoTool({ tool }) {
   const videoRef = useRef(null)
   const canvasRef = useRef(null)

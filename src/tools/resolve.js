@@ -19,6 +19,7 @@ const rules = [
   ['diff', /diff/],
   ['time', /(timestamp|epoch|cron|clock|stopwatch|countdown|pomodoro|age-|date-|timezone|working-day|calendar|timer|iso-8601|relative-time|add-days)/],
   ['calc', /(calc|convert|conversion-rate|bmi|loan|mortgage|interest|margin|break-even|markup|\broi\b|roas|percent|calorie|byte|length|weight|temp|discount|unit|statistic|percentile|deviation|currency|roman|savings|rule-of-72|split-bill|prime|gcd|quadratic|dice|tip-)/],
+  ['audioedit', /(audio-trimmer|audio-speed|audio-waveform|audio-volume|audio-fade|normalize-audio|reverse-audio|audio-pitch|audio-tempo|stereo-to-mono|remove-silence|audio-joiner|audio-spectrogram)/],
   ['tone', /(tone|noise-gen|audio|wav|metronome|binaural|dtmf|frequency|voice-record|stereo)/],
   ['zip', /(zip|archive)/],
   ['http', /(http|curl|rest|webhook|fetch-generator|axios)/],
