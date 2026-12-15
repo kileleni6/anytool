@@ -4,6 +4,7 @@ import { categoryById, getTool, toolsIn } from '../data/index.js'
 import { isFavorite, pushRecent, toggleFavorite } from '../lib/storage.js'
 import { kindOf } from '../tools/resolve.js'
 import { monogram } from './Pages.jsx'
+import { CloudJobPanel, isHeavyTool } from '../components/CloudJobPanel.jsx'
 
 const loaders = {
   json: () => import('../tools/dataTools.jsx').then((m) => m.JsonTool),
@@ -89,6 +90,7 @@ export function ToolPage() {
           {fav ? '★ Saved' : '☆ Save'}
         </button>
       </header>
+      {isHeavyTool(tool.slug) && <CloudJobPanel tool={tool} />}
       {Engine ? <Engine tool={tool} /> : <p className="muted">Opening local tool…</p>}
       <article className="prose">
         <p><strong>Quick facts.</strong> {tool.blurb} It runs in this tab. Refreshing the page clears the file from memory.</p>

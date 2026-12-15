@@ -11,6 +11,20 @@ function headers(request, env) {
 function json(request, env, body, status = 200) { return new Response(JSON.stringify(body), { status, headers: { ...headers(request, env), 'Content-Type': 'application/json' } }) }
 async function status(env, job) { const object = await env.FILES.get(key(job, 'status')); return object ? object.json() : null }
 function authorized(request, jobStatus) { return jobStatus && request.headers.get('X-Job-Token') === jobStatus.token && jobStatus.expiresAt > Date.now() }
+function isOcr(tool) { return /ocr|pdf-to-text|image-to-text|pdf-extract/.test(tool) }
+function isTranscription(tool) { return /transcrib|audio-to-text|speech-to-text/.test(tool) }
+async function runAi(tool, input, env) {
+  const bytes = [...new Uint8Array(await input.arrayBuffer())]
+  if (isOcr(tool)) {
+    const result = await env.AI.run(env.OCR_MODEL || '@cf/moondream/moondream3.1-9b-a2b', { image: bytes, prompt: 'Transcribe all visible text exactly. Return only the extracted text.' })
+    return { body: JSON.stringify({ tool, text: result.response || result.text || result }), type: 'application/json' }
+  }
+  if (isTranscription(tool)) {
+    const result = await env.AI.run(env.ASR_MODEL || '@cf/openai/whisper', { audio: bytes })
+    return { body: JSON.stringify({ tool, text: result.text || result.transcription || result }), type: 'application/json' }
+  }
+  throw new Error(`No cloud processor configured for ${tool}; use the browser-local version or add a Container processor.`)
+}
 
 const defaultHandler = {
   async fetch(request, env) {
@@ -58,9 +72,9 @@ async function processQueue(batch, env) {
       await env.FILES.put(key(message.body.id, 'status'), JSON.stringify({ ...current, status: 'processing', progress: 25, tool: message.body.tool }), { customMetadata: { expiresAt: String(current.expiresAt) } })
       const input = await env.FILES.get(key(message.body.id, 'input'))
       if (!input) throw new Error('Input expired')
-      // Stable server contract: specialized OCR/conversion processors can be swapped in here.
-      await env.FILES.put(key(message.body.id, 'result'), input.body, { httpMetadata: input.httpMetadata, customMetadata: { expiresAt: String(current.expiresAt) } })
-      await env.FILES.put(key(message.body.id, 'status'), JSON.stringify({ ...current, status: 'complete', progress: 100, tool: message.body.tool }), { customMetadata: { expiresAt: String(current.expiresAt) } })
+      const result = await runAi(message.body.tool, input, env)
+      await env.FILES.put(key(message.body.id, 'result'), result.body, { httpMetadata: { contentType: result.type }, customMetadata: { expiresAt: String(current.expiresAt) } })
+      await env.FILES.put(key(message.body.id, 'status'), JSON.stringify({ ...current, status: 'complete', progress: 100, tool: message.body.tool, resultType: result.type }), { customMetadata: { expiresAt: String(current.expiresAt) } })
       message.ack()
     } catch (error) {
       const current = await status(env, message.body.id)

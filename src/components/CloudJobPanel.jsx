@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getJob, getJobResult, submitJob } from '../lib/server.js'
 
-const heavy = /ocr|background|office|docx|pptx|video|audio|transcrib|pdf-to-(text|html|images)|images-to-pdf/i
+const heavy = /ocr|transcrib|audio-to-text|speech-to-text|pdf-to-text|pdf-extract/i
 
 export function isHeavyTool(slug) { return heavy.test(slug) }
 
