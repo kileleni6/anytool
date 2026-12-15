@@ -12,6 +12,7 @@ export function CalcTool({ tool }) {
       {kind === 'unit' && <Units slug={tool.slug} />}
       {kind === 'age' && <p>Use the date tools for age. This calculator is the percentage tool.</p>}
       {kind === 'percent' && <Percent />}
+      {kind === 'conversion' && <ConversionRate />}
       {kind === 'math' && <MathBits slug={tool.slug} />}
       {kind === 'bill' && <Bill />}
     </Studio>
@@ -19,6 +20,7 @@ export function CalcTool({ tool }) {
 }
 
 function pick(slug) {
+  if (/conversion-rate/.test(slug)) return 'conversion'
   if (/bmi|calorie/.test(slug)) return 'bmi'
   if (/loan|mortgage/.test(slug)) return 'loan'
   if (/interest|savings|rule-of-72|roi|roas/.test(slug)) return 'interest'
@@ -87,6 +89,15 @@ function Margin({ slug }) {
       </div>
     </div>
   )
+}
+
+function ConversionRate() {
+  const [visitors, setVisitors] = useState('1000')
+  const [conversions, setConversions] = useState('75')
+  const [spend, setSpend] = useState('500')
+  const rate = Number(visitors) ? Number(conversions) / Number(visitors) * 100 : 0
+  const cpa = Number(conversions) ? Number(spend) / Number(conversions) : 0
+  return <div><Row><Num label="Visitors / clicks" value={visitors} set={setVisitors} /><Num label="Conversions" value={conversions} set={setConversions} /><Num label="Spend" value={spend} set={setSpend} /></Row><div className="stats" style={{ marginTop: 12 }}><Stat label="Conversion rate" value={`${rate.toFixed(2)}%`} /><Stat label="CPA" value={money(cpa)} /></div></div>
 }
 
 function Percent() {

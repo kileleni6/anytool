@@ -201,7 +201,7 @@ export function QrTool({ tool }) {
         <Notice>The code is drawn locally. Nothing is sent to a QR server.</Notice>
       </>
     }>
-      {/barcode|ean|upc/.test(tool.slug) ? <Barcode value={text || 'LOCAL-123'} /> : url && <img src={url} alt="QR code" width={320} height={320} />}
+      {/barcode|ean|upc/.test(tool.slug) ? <Barcode value={text || '123456789012'} format={tool.slug} /> : url && <img src={url} alt="QR code" width={320} height={320} />}
     </Studio>
   )
 }
@@ -217,7 +217,8 @@ function downloadSvg(slug, value) {
   downloadBlob(`${slug}-${value || 'barcode'}.svg`, blob)
 }
 
-function Barcode({ value }) {
+function Barcode({ value, format = 'barcode' }) {
+  if (/ean|upc/.test(format)) return <RetailBarcode value={value} upc={/upc/.test(format)} />
   const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%'
   const patterns = ['000110100', '100100001', '001100001', '101100000', '000110001', '100110000', '001110000', '000100101', '100100100', '001100100', '100001001', '001001001', '101001000', '000011001', '100011000', '001011000', '000001101', '100001100', '001001100', '000011100', '100000011', '001000011', '101000010', '000010011', '100010010', '001010010', '000000111', '100000110', '001000110', '000010110', '110000001', '011000001', '111000000', '010010001', '110010000', '011010000', '010000101', '110000100', '011000100', '010010100', '010001001', '010000011', '110000010']
   const clean = value.toUpperCase().replace(/[^0-9A-Z\-. $/+%]/g, '')
@@ -231,6 +232,24 @@ function Barcode({ value }) {
       <text x={width / 2} y="76" textAnchor="middle" fontSize="10" fontFamily="sans-serif">{clean}</text>
     </svg>
   )
+}
+
+const EAN_L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011']
+const EAN_G = ['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111']
+const EAN_R = ['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100']
+const EAN_PARITY = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL']
+function RetailBarcode({ value, upc }) {
+  let digits = String(value).replace(/\D/g, '').slice(0, upc ? 11 : 12).padEnd(upc ? 11 : 12, '0')
+  const checksum = (digits.split('').reverse().reduce((sum, digit, i) => sum + Number(digit) * (i % 2 ? 1 : 3), 0) * -1) % 10
+  digits += String((10 + checksum) % 10)
+  const data = upc ? `0${digits}` : digits
+  const parity = EAN_PARITY[Number(data[0])]
+  let bits = '101'
+  for (let i = 1; i < 7; i++) bits += (parity[i - 1] === 'L' ? EAN_L : EAN_G)[Number(data[i])] 
+  bits += '01010'
+  for (let i = 7; i < 13; i++) bits += EAN_R[Number(data[i])]
+  bits += '101'
+  return <svg viewBox={`0 0 ${bits.length} 80`} width="100%" height="120" role="img" aria-label={upc ? 'UPC-A Barcode' : 'EAN-13 Barcode'}>{[...bits].map((bit, i) => bit === '1' && <rect key={i} x={i} y="0" width="1" height="64" fill="#2a2723" />)}<text x={bits.length / 2} y="76" textAnchor="middle" fontSize="10" fontFamily="sans-serif">{data}</text></svg>
 }
 
 export function InvoiceTool({ tool }) {
@@ -253,7 +272,7 @@ export function InvoiceTool({ tool }) {
       </>
     }>
       <article className="invoice">
-        <h2>{/receipt/.test(tool.slug) ? 'Receipt' : /quote/.test(tool.slug) ? 'Quote' : 'Invoice'}</h2>
+        <h2>{documentTitle(tool.slug)}</h2>
         <p>{number} · {new Date().toLocaleDateString()}</p>
         <p><b>From</b> {from}<br /><b>To</b> {to}</p>
         <table>
@@ -265,6 +284,18 @@ export function InvoiceTool({ tool }) {
       </article>
     </Studio>
   )
+}
+
+function documentTitle(slug) {
+  if (/receipt/.test(slug)) return 'Receipt'
+  if (/quote/.test(slug)) return 'Quote'
+  if (/purchase-order/.test(slug)) return 'Purchase Order'
+  if (/packing-slip/.test(slug)) return 'Packing Slip'
+  if (/expense-report/.test(slug)) return 'Expense Report'
+  if (/credit-note/.test(slug)) return 'Credit Note'
+  if (/proforma/.test(slug)) return 'Proforma Invoice'
+  if (/bill-generator/.test(slug)) return 'Bill'
+  return 'Invoice'
 }
 
 export function InspectorTool() {

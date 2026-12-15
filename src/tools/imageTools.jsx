@@ -78,13 +78,15 @@ export function ImageTool({ tool }) {
       ctx.fillText(caption, 16, h - 20)
     }
     if (/circle|avatar|profile/.test(tool.slug)) {
-      const copy = ctx.getImageData(0, 0, w, h)
+      const copy = document.createElement('canvas')
+      copy.width = w; copy.height = h
+      copy.getContext('2d').drawImage(canvas, 0, 0)
       ctx.clearRect(0, 0, w, h)
       ctx.save()
       ctx.beginPath()
       ctx.arc(w / 2, h / 2, Math.min(w, h) / 2, 0, Math.PI * 2)
       ctx.clip()
-      ctx.putImageData(copy, 0, 0)
+      ctx.drawImage(copy, 0, 0)
       ctx.restore()
     }
   }

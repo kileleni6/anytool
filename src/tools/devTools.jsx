@@ -61,7 +61,7 @@ export function EncodeTool({ tool }) {
   const copy = useCopy(output)
   return (
     <Studio
-      toolbar={<Tabs value={mode} onChange={setMode} options={['base64', 'base64url', 'url', 'html', 'hex', 'rot13'].map((id) => ({ id, label: id }))} />}
+      toolbar={<Tabs value={mode} onChange={setMode} options={['base64', 'base64url', 'url', 'html', 'html-decode', 'hex', 'rot13'].map((id) => ({ id, label: id }))} />}
       side={<><Primary onClick={copy}>Copy</Primary><Secondary onClick={() => setText(output)}>Swap into input</Secondary>{error && <Notice tone="bad">{error}</Notice>}</>}
     >
       <TextBox value={text} onChange={setText} rows={8} />
@@ -73,6 +73,7 @@ export function EncodeTool({ tool }) {
 
 function initialEncode(slug) {
   if (slug.includes('url')) return 'url'
+  if (slug.includes('html-decode')) return 'html-decode'
   if (slug.includes('html')) return 'html'
   if (slug.includes('hex')) return 'hex'
   if (slug.includes('rot13')) return 'rot13'
@@ -84,6 +85,7 @@ function convert(mode, text) {
   if (mode === 'base64url') return btoa(unescape(encodeURIComponent(text))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
   if (mode === 'url') return encodeURIComponent(text)
   if (mode === 'html') return text.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
+  if (mode === 'html-decode') { const el = document.createElement('textarea'); el.innerHTML = text; return el.value }
   if (mode === 'hex') return [...new TextEncoder().encode(text)].map((b) => b.toString(16).padStart(2, '0')).join(' ')
   if (mode === 'rot13') return text.replace(/[a-z]/gi, (ch) => {
     const base = ch <= 'Z' ? 65 : 97
@@ -367,6 +369,13 @@ function diffLines(a, b) {
 
 export function ExtraTool({ tool }) {
   const slug = tool.slug
+  if (/key-pair|ssh-key|rsa-key/.test(slug)) return <KeyTool slug={slug} />
+  if (/mock-data/.test(slug)) return <MockDataTool />
+  if (/unicode-inspector/.test(slug)) return <UnicodeInspector />
+  if (/random-name/.test(slug)) return <RandomName />
+  if (/font-pairing|font-inspector/.test(slug)) return <FontTool pairing={/pairing/.test(slug)} />
+  if (/dxf-viewer/.test(slug)) return <DxfViewer />
+  if (/html-playground/.test(slug)) return <Playground />
   if (/random-number|random-picker/.test(slug)) return <RandomTool picker={/picker/.test(slug)} />
   if (/week-number/.test(slug)) return <WeekNumber />
   if (/cidr|ip-range/.test(slug)) return <Cidr />
@@ -380,6 +389,22 @@ export function ExtraTool({ tool }) {
   if (/conventional/.test(slug)) return <CommitMsg />
   return <Playground />
 }
+
+function KeyTool({ slug }) {
+  const [output, setOutput] = useState('')
+  async function generate() {
+    const pair = await crypto.subtle.generateKey({ name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['encrypt', 'decrypt'])
+    const pem = async (key, type) => { const raw = await crypto.subtle.exportKey(type, key); const b64 = btoa(String.fromCharCode(...new Uint8Array(raw))).match(/.{1,64}/g).join('\n'); return `-----BEGIN ${type === 'spki' ? 'PUBLIC KEY' : 'PRIVATE KEY'}-----\n${b64}\n-----END ${type === 'spki' ? 'PUBLIC KEY' : 'PRIVATE KEY'}-----` }
+    setOutput(`${await pem(pair.publicKey, 'spki')}\n\n${await pem(pair.privateKey, 'pkcs8')}`)
+  }
+  return <Studio side={<><Primary onClick={generate}>Generate key pair</Primary><Notice>Generated locally with Web Crypto; private key never leaves this browser.</Notice></>}><TextBox value={output} onChange={setOutput} rows={18} placeholder={`Generate a ${slug.replaceAll('-', ' ')} securely.`} /></Studio>
+}
+
+function MockDataTool() { const [rows, setRows] = useState(10); const data = Array.from({ length: Math.max(1, Math.min(100, Number(rows) || 1)) }, (_, i) => ({ id: i + 1, name: `User ${i + 1}`, email: `user${i + 1}@example.com`, active: i % 2 === 0 })); return <Studio side={<Field label="Rows"><input type="number" value={rows} onChange={(e) => setRows(e.target.value)} /></Field>}><pre className="hex">{JSON.stringify(data, null, 2)}</pre></Studio> }
+function UnicodeInspector() { const [text, setText] = useState('Anytool ✨'); return <Studio><TextBox value={text} onChange={setText} rows={6} /><pre className="hex">{[...text].map((c) => `${c}  U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`).join('\n')}</pre></Studio> }
+function RandomName() { const first = ['Amina', 'Brian', 'Chao', 'Dalia', 'Ethan', 'Fatima', 'Grace', 'Hassan']; const last = ['Otieno', 'Mwangi', 'Kim', 'Patel', 'Smith', 'Garcia', 'Khan']; const [name, setName] = useState(''); return <Studio side={<Primary onClick={() => setName(`${first[Math.floor(Math.random() * first.length)]} ${last[Math.floor(Math.random() * last.length)]}`)}>Generate</Primary>}><p className="out">{name || '—'}</p></Studio> }
+function FontTool({ pairing }) { return <Studio><div className="prose"><h2 style={{ fontFamily: 'Georgia' }}>{pairing ? 'Georgia + Inter' : 'Font Inspector'}</h2><p style={{ fontFamily: 'Inter, sans-serif' }}>{pairing ? 'A classic serif headline paired with a clean sans-serif body creates hierarchy and readability.' : 'Use the browser font inspector to preview the selected typeface.'}</p><pre className="hex">{pairing ? 'font-family: Georgia, serif;\nfont-family: Inter, sans-serif;' : 'font-size: 16px; line-height: 1.5;'}</pre></div></Studio> }
+function DxfViewer() { const [text, setText] = useState(''); return <Studio side={<FileButton accept=".dxf,text/plain" onFiles={async ([file]) => setText(await file.text())}>Open DXF</FileButton>}><pre className="hex">{text ? text.slice(0, 12000) : 'Open a DXF file to inspect its entities and header.'}</pre></Studio> }
 
 function RandomTool({ picker }) {
   const [min, setMin] = useState('1')
