@@ -1,4 +1,4 @@
-const API_ORIGIN = import.meta.env.VITE_API_ORIGIN || ''
+const API_ORIGIN = import.meta.env.VITE_API_ORIGIN || 'https://api.anytool.kileleni.net'
 
 export async function submitJob(tool, file) {
   const response = await fetch(`${API_ORIGIN}/api/jobs`, {
