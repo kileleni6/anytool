@@ -1,3 +1,5 @@
+import { DurableObject } from 'cloudflare:workers'
+
 const MAX_BYTES = 50 * 1024 * 1024
 const TTL_MS = 60 * 60 * 1000
 const origin = (env) => env.PUBLIC_ORIGIN || 'https://anytool.kileleni.net'
@@ -24,6 +26,23 @@ async function runAi(tool, input, env) {
     return { body: JSON.stringify({ tool, text: result.text || result.transcription || result }), type: 'application/json' }
   }
   throw new Error(`No cloud processor configured for ${tool}; use the browser-local version or add a Container processor.`)
+}
+async function runContainer(tool, input, env, job) {
+  const request = new Request('http://container/process', { method: 'POST', headers: { 'Content-Type': input.httpMetadata?.contentType || 'application/octet-stream', 'X-Tool': tool, 'X-Job': job }, body: input.body })
+  return env.PROCESSOR.getByName('anytool-processor').fetch(request)
+}
+
+export class Processor extends DurableObject {
+  async fetch(request) {
+    const container = this.ctx.container
+    if (!container.running) await container.start()
+    const check = new Request('http://container/health')
+    for (let i = 0; i < 20; i++) {
+      try { const response = await container.getTcpPort(8080).fetch(check); if (response.ok) break } catch {}
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+    return container.getTcpPort(8080).fetch(request)
+  }
 }
 
 const defaultHandler = {
@@ -72,8 +91,8 @@ async function processQueue(batch, env) {
       await env.FILES.put(key(message.body.id, 'status'), JSON.stringify({ ...current, status: 'processing', progress: 25, tool: message.body.tool }), { customMetadata: { expiresAt: String(current.expiresAt) } })
       const input = await env.FILES.get(key(message.body.id, 'input'))
       if (!input) throw new Error('Input expired')
-      const result = await runAi(message.body.tool, input, env)
-      await env.FILES.put(key(message.body.id, 'result'), result.body, { httpMetadata: { contentType: result.type }, customMetadata: { expiresAt: String(current.expiresAt) } })
+      const result = isOcr(message.body.tool) || isTranscription(message.body.tool) ? await runAi(message.body.tool, input, env) : await containerResult(message.body.tool, input, env, message.body.id)
+      await env.FILES.put(key(message.body.id, 'result'), result.body, { httpMetadata: { contentType: result.type || 'application/octet-stream' }, customMetadata: { expiresAt: String(current.expiresAt) } })
       await env.FILES.put(key(message.body.id, 'status'), JSON.stringify({ ...current, status: 'complete', progress: 100, tool: message.body.tool, resultType: result.type }), { customMetadata: { expiresAt: String(current.expiresAt) } })
       message.ack()
     } catch (error) {
@@ -82,6 +101,12 @@ async function processQueue(batch, env) {
       message.retry()
     }
   }
+}
+
+async function containerResult(tool, input, env, job) {
+  const response = await runContainer(tool, input, env, job)
+  if (!response.ok) throw new Error(`Container processor failed (${response.status})`)
+  return { body: await response.arrayBuffer(), type: response.headers.get('Content-Type') || 'application/octet-stream' }
 }
 
 export default Object.assign(defaultHandler, { queue: processQueue })
