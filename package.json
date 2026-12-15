@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/generate-routes.mjs",
     "preview": "vite preview",
+    "test": "node --test tests/catalog.test.mjs",
     "worker:dev": "wrangler dev",
     "worker:deploy": "wrangler deploy"
   },
@@ -18,6 +19,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.5.2",
-    "vite": "^6.3.5"
+    "vite": "^6.3.5",
+    "wrangler": "^4.50.0"
   }
 }
